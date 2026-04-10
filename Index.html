@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PA Eligible Census Tracts Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: #0a0e17;
+    color: #e2e8f0;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #map {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 1;
+  }
+
+  /* Dark map tiles */
+  .leaflet-tile-pane { filter: saturate(0.5) brightness(0.85); }
+  .leaflet-container { background: #0a0e17; }
+
+  /* Control Panel */
+  .panel {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 1000;
+    width: 360px;
+    max-height: calc(100vh - 32px);
+    background: rgba(15, 20, 35, 0.92);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(99, 179, 237, 0.15);
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5), 0 0 60px rgba(99, 179, 237, 0.05);
+  }
+
+  .panel-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid rgba(99, 179, 237, 0.1);
+    flex-shrink: 0;
+  }
+
+  .panel-header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    background: linear-gradient(135deg, #63b3ed, #b794f4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 4px;
+  }
+
+  .panel-header p {
+    font-size: 12px;
+    color: #718096;
+    font-weight: 400;
+  }
+
+  .panel-body {
+    padding: 16px 20px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(99,179,237,0.2); border-radius: 2px; }
+
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #718096;
+    margin-bottom: 6px;
+  }
+
+  select, input[type="text"] {
+    width: 100%;
+    padding: 10px 12px;
+    background: rgba(26, 32, 54, 0.8);
+    border: 1px solid rgba(99, 179, 237, 0.12);
+    border-radius: 10px;
+    color: #e2e8f0;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+
+  select:focus, input[type="text"]:focus {
+    border-color: rgba(99, 179, 237, 0.4);
+  }
+
+  select { cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23718096'%3E%3Cpath d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+
+  .field-group { margin-bottom: 14px; }
+
+  .search-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .search-row input { flex: 1; }
+
+  .btn {
+    padding: 10px 16px;
+    background: linear-gradient(135deg, rgba(99,179,237,0.2), rgba(183,148,244,0.2));
+    border: 1px solid rgba(99, 179, 237, 0.25);
+    border-radius: 10px;
+    color: #63b3ed;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    background: linear-gradient(135deg, rgba(99,179,237,0.3), rgba(183,148,244,0.3));
+    border-color: rgba(99, 179, 237, 0.4);
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 4px;
+    margin-bottom: 14px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #a0aec0;
+  }
+
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .legend-dot.rural { background: #48bb78; }
+  .legend-dot.nonrural { background: #ed8936; }
+
+  /* Stats */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stat-card {
+    background: rgba(26, 32, 54, 0.6);
+    border: 1px solid rgba(99, 179, 237, 0.08);
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+  }
+
+  .stat-card .value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: #63b3ed;
+  }
+
+  .stat-card .label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #718096;
+    margin-top: 2px;
+  }
+
+  /* Loading */
+  .loading-bar {
+    height: 3px;
+    background: rgba(26, 32, 54, 0.8);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+
+  .loading-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #63b3ed, #b794f4);
+    border-radius: 2px;
+    transition: width 0.3s;
+  }
+
+  .loading-text {
+    font-size: 11px;
+    color: #718096;
+    margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Tract lookup result */
+  .lookup-result {
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    margin-top: 10px;
+    display: none;
+  }
+
+  .lookup-result.eligible {
+    background: rgba(72, 187, 120, 0.12);
+    border: 1px solid rgba(72, 187, 120, 0.3);
+    color: #68d391;
+    display: block;
+  }
+
+  .lookup-result.not-eligible {
+    background: rgba(245, 101, 101, 0.12);
+    border: 1px solid rgba(245, 101, 101, 0.3);
+    color: #fc8181;
+    display: block;
+  }
+
+  .lookup-result .result-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .lookup-result .result-detail {
+    font-size: 12px;
+    opacity: 0.85;
+  }
+
+  /* Toggle filters */
+  .toggle-group {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .toggle-btn {
+    flex: 1;
+    padding: 8px;
+    background: rgba(26, 32, 54, 0.6);
+    border: 1px solid rgba(99, 179, 237, 0.1);
+    border-radius: 8px;
+    color: #718096;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .toggle-btn.active {
+    background: rgba(99, 179, 237, 0.15);
+    border-color: rgba(99, 179, 237, 0.3);
+    color: #63b3ed;
+  }
+
+  /* Tract info popup */
+  .leaflet-popup-content-wrapper {
+    background: rgba(15, 20, 35, 0.95) !important;
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(99, 179, 237, 0.2) !important;
+    border-radius: 12px !important;
+    color: #e2e8f0 !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+  }
+
+  .leaflet-popup-tip { background: rgba(15, 20, 35, 0.95) !important; }
+
+  .leaflet-popup-close-button { color: #718096 !important; }
+
+  .popup-content h3 {
+    font-size: 14px;
+    font-weight: 700;
+    color: #63b3ed;
+    margin-bottom: 6px;
+  }
+
+  .popup-content .popup-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(99, 179, 237, 0.06);
+  }
+
+  .popup-content .popup-row:last-child { border: none; }
+
+  .popup-content .popup-label { color: #718096; }
+  .popup-content .popup-value { font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+
+  .popup-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .popup-badge.rural { background: rgba(72,187,120,0.2); color: #68d391; }
+  .popup-badge.nonrural { background: rgba(237,137,54,0.2); color: #ed8936; }
+
+  /* Mobile responsive */
+  @media (max-width: 600px) {
+    .panel { width: calc(100% - 32px); max-height: 50vh; }
+  }
+
+  /* Collapsed state */
+  .panel.collapsed .panel-body { display: none; }
+  .panel.collapsed { max-height: none; }
+
+  .collapse-btn {
+    position: absolute;
+    top: 18px;
+    right: 16px;
+    width: 28px;
+    height: 28px;
+    background: rgba(99, 179, 237, 0.1);
+    border: 1px solid rgba(99, 179, 237, 0.15);
+    border-radius: 8px;
+    color: #63b3ed;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+
+  .collapse-btn:hover { background: rgba(99, 179, 237, 0.2); }
+
+  .address-marker-icon {
+    background: transparent;
+    border: none;
+  }
+
+  /* Export section */
+  .export-section {
+    margin-top: 6px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(99, 179, 237, 0.1);
+  }
+
+  .export-hint {
+    font-size: 11px;
+    color: #718096;
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+
+  .export-buttons {
+    display: flex;
+    gap: 8px;
+  }
+
+  .export-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .export-btn.secondary {
+    background: rgba(26, 32, 54, 0.6);
+    border-color: rgba(99, 179, 237, 0.12);
+    color: #a0aec0;
+  }
+
+  .export-btn.secondary:hover {
+    background: rgba(26, 32, 54, 0.8);
+    border-color: rgba(99, 179, 237, 0.25);
+    color: #63b3ed;
+  }
+
+  .export-icon { font-size: 14px; }
+
+  .export-status {
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: #68d391;
+    margin-top: 8px;
+    min-height: 16px;
+  }
+
+  .export-help {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #718096;
+  }
+
+  .export-help summary {
+    cursor: pointer;
+    color: #63b3ed;
+    font-weight: 500;
+    font-size: 11px;
+    padding: 4px 0;
+  }
+
+  .export-help summary:hover { color: #90cdf4; }
+
+  .import-steps {
+    margin: 8px 0 0 16px;
+    font-size: 11px;
+    line-height: 1.8;
+    color: #a0aec0;
+  }
+
+  .import-steps strong { color: #e2e8f0; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="panel" id="panel">
+  <button class="collapse-btn" id="collapseBtn" title="Toggle panel">&#x25B2;</button>
+  <div class="panel-header">
+    <h1>PA Eligible Census Tracts</h1>
+    <p>866 tracts across 63 counties</p>
+  </div>
+  <div class="panel-body">
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot rural"></div>Rural</div>
+      <div class="legend-item"><div class="legend-dot nonrural"></div>Non-rural</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="value" id="totalLoaded">0</div>
+        <div class="label">Loaded</div>
+      </div>
+      <div class="stat-card">
+        <div class="value" id="totalVisible">0</div>
+        <div class="label">Visible</div>
+      </div>
+      <div class="stat-card">
+        <div class="value" id="totalCounties">63</div>
+        <div class="label">Counties</div>
+      </div>
+    </div>
+
+    <div id="loadingSection">
+      <div class="loading-text" id="loadingText">Initializing...</div>
+      <div class="loading-bar"><div class="loading-bar-fill" id="loadingFill" style="width:0%"></div></div>
+    </div>
+
+    <div class="field-group">
+      <label>Filter by Type</label>
+      <div class="toggle-group">
+        <button class="toggle-btn active" id="toggleAll" onclick="setFilter('all')">All</button>
+        <button class="toggle-btn" id="toggleRural" onclick="setFilter('rural')">Rural</button>
+        <button class="toggle-btn" id="toggleNonrural" onclick="setFilter('nonrural')">Non-rural</button>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Filter by County</label>
+      <select id="countySelect" onchange="filterByCounty()">
+        <option value="all">All Counties</option>
+      </select>
+    </div>
+
+    <div class="field-group">
+      <label>Check an Address</label>
+      <div class="search-row">
+        <input type="text" id="addressInput" placeholder="e.g. 1234 Market St, Philadelphia" onkeydown="if(event.key==='Enter')lookupAddress()">
+        <button class="btn" onclick="lookupAddress()">Check</button>
+      </div>
+      <div class="lookup-result" id="lookupResult">
+        <div class="result-title" id="resultTitle"></div>
+        <div class="result-detail" id="resultDetail"></div>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Search by Tract ID</label>
+      <div class="search-row">
+        <input type="text" id="tractInput" placeholder="e.g. 42101027100" onkeydown="if(event.key==='Enter')searchTract()">
+        <button class="btn" onclick="searchTract()">Find</button>
+      </div>
+    </div>
+
+    <div class="export-section">
+      <label>Export for Google Maps</label>
+      <p class="export-hint">Wait for all tracts to load, then export. Respects your current filter.</p>
+      <div class="export-buttons">
+        <button class="btn export-btn" id="exportKmlBtn" onclick="exportKML()">
+          <span class="export-icon">&#x1F4E5;</span> Download KML
+        </button>
+        <button class="btn export-btn secondary" onclick="exportGeoJSON()">
+          <span class="export-icon">&#x1F4C4;</span> Download GeoJSON
+        </button>
+      </div>
+      <div class="export-status" id="exportStatus"></div>
+      <details class="export-help">
+        <summary>How to import into Google Maps</summary>
+        <ol class="import-steps">
+          <li>Go to <strong>google.com/maps/d</strong> (My Maps)</li>
+          <li>Click <strong>"Create a new map"</strong></li>
+          <li>Click <strong>"Import"</strong> in the left panel</li>
+          <li>Upload the <strong>.kml</strong> file</li>
+          <li>Your eligible tracts will appear as colored polygons</li>
+        </ol>
+      </details>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── DATA ──────────────────────────────────────────────
+const TRACT_DATA = {"42001":{"name":"Adams County","tracts":["42001031501"]},"42003":{"name":"Allegheny County","tracts":["42003010302","42003030500","42003040200","42003040500","42003040600","42003040900","42003050100","42003050600","42003050900","42003051000","42003051100","42003070900","42003101900","42003120300","42003120900","42003130200","42003130600","42003130700","42003130800","42003160900","42003161000","42003180300","42003180700","42003191700","42003202200","42003250900","42003260200","42003261300","42003261400","42003261500","42003262000","42003270300","42003271600","42003281400","42003281500","42003290200","42003300100","42003402000","42003428100","42003432400","42003462100","42003462600","42003463900","42003464400","42003478100","42003481000","42003483800","42003484500","42003485000","42003486700","42003486900","42003488200","42003492700","42003492800","42003492900","42003499300","42003499400","42003500300","42003501000","42003504100","42003508000","42003509400","42003510000","42003512000","42003513000","42003513800","42003514000","42003515300","42003517000","42003522000","42003523100","42003523200","42003550900","42003551200","42003551300","42003551900","42003552000","42003552100","42003552300","42003552400","42003560400","42003561400","42003561500","42003561900","42003562000","42003562300","42003562400","42003562901","42003564500","42003564700","42003564800","42003565100","42003565300","42003980400","42003980600","42003981800","42003982200"]},"42005":{"name":"Armstrong County","tracts":["42005950100","42005950200","42005951100","42005951400","42005951500","42005951800","42005951900"]},"42007":{"name":"Beaver County","tracts":["42007601100","42007601200","42007601300","42007602100","42007602800","42007603500","42007604000","42007604200","42007604500","42007604600","42007604800","42007605200","42007605400","42007605700"]},"42009":{"name":"Bedford County","tracts":["42009960100","42009960500"]},"42011":{"name":"Berks County","tracts":["42011000100","42011000200","42011000300","42011000700","42011000800","42011000900","42011001000","42011001100","42011001200","42011001300","42011001400","42011001500","42011001600","42011001700","42011001800","42011001900","42011002001","42011002002","42011002100","42011002200","42011002300","42011002500","42011002600","42011014000","42011014101"]},"42013":{"name":"Blair County","tracts":["42013100300","42013100500","42013100700","42013101600","42013101700","42013101800","42013101900"]},"42015":{"name":"Bradford County","tracts":["42015951000"]},"42017":{"name":"Bucks County","tracts":["42017100103","42017100104","42017100208","42017100303","42017100306","42017100307","42017100811","42017101605","42017105702"]},"42019":{"name":"Butler County","tracts":["42019902200","42019902300","42019902400","42019902500","42019902700","42019910400","42019980100"]},"42021":{"name":"Cambria County","tracts":["42021000100","42021000200","42021000300","42021000500","42021000600","42021000700","42021001200","42021010200","42021011900","42021013000","42021013400","42021013500","42021013600"]},"42023":{"name":"Cameron County","tracts":["42023960100"]},"42025":{"name":"Carbon County","tracts":["42025020107","42025020301","42025020302","42025020400"]},"42027":{"name":"Centre County","tracts":["42027010901","42027011301","42027011503","42027011504","42027012100","42027012500","42027012600"]},"42029":{"name":"Chester County","tracts":["42029301401","42029302600","42029303402","42029305400","42029305500","42029305700","42029306503","42029308000"]},"42031":{"name":"Clarion County","tracts":["42031160103","42031160104","42031160600"]},"42033":{"name":"Clearfield County","tracts":["42033330100","42033330900","42033331000","42033331100","42033331200","42033331600","42033331900"]},"42035":{"name":"Clinton County","tracts":["42035030100","42035030600"]},"42037":{"name":"Columbia County","tracts":["42037050600","42037050700","42037051101","42037051102","42037051200"]},"42039":{"name":"Crawford County","tracts":["42039110100","42039110300","42039111100","42039111200","42039111500","42039111600"]},"42041":{"name":"Cumberland County","tracts":["42041011002","42041012000","42041012100","42041012200","42041012300","42041012900","42041013104"]},"42043":{"name":"Dauphin County","tracts":["42043020100","42043020300","42043020500","42043020800","42043020900","42043021100","42043021200","42043021300","42043021400","42043021500","42043021600","42043023300","42043023500","42043023700","42043023800","42043024101","42043024102","42043025500"]},"42045":{"name":"Delaware County","tracts":["42045400301","42045400302","42045400401","42045400402","42045400500","42045400700","42045401104","42045401303","42045401503","42045402100","42045402200","42045402400","42045402500","42045402600","42045402700","42045402800","42045402900","42045403101","42045403103","42045403104","42045403401","42045403402","42045403701","42045403702","42045404003","42045404300","42045404400","42045404500","42045404700","42045404800","42045404900","42045405000","42045405100","42045405200","42045405300","42045405400","42045406300","42045406401","42045406402","42045406500","42045406600","42045410500","42045410700"]},"42047":{"name":"Elk County","tracts":["42047950400"]},"42049":{"name":"Erie County","tracts":["42049000100","42049000300","42049000400","42049000500","42049000600","42049000700","42049000800","42049000902","42049001000","42049001100","42049001200","42049001300","42049001400","42049001500","42049001600","42049001700","42049001800","42049001900","42049002000","42049002300","42049002400","42049002500","42049011300","42049011900","42049012002","42049012202"]},"42051":{"name":"Fayette County","tracts":["42051260100","42051260600","42051260700","42051261200","42051261300","42051261401","42051261700","42051261800","42051261900","42051262300","42051262500","42051262600","42051262701","42051263000","42051263100"]},"42053":{"name":"Forest County","tracts":["42053530100","42053530200"]},"42055":{"name":"Franklin County","tracts":["42055010702","42055011000","42055011100","42055011200"]},"42059":{"name":"Greene County","tracts":["42059970102"]},"42061":{"name":"Huntingdon County","tracts":["42061950900","42061951300"]},"42063":{"name":"Indiana County","tracts":["42063960100","42063960200","42063960400","42063960700","42063961102","42063961103","42063961104","42063961300","42063962000","42063962100"]},"42065":{"name":"Jefferson County","tracts":["42065950100","42065951000","42065951200","42065951300"]},"42067":{"name":"Juniata County","tracts":["42067070102","42067070201"]},"42069":{"name":"Lackawanna County","tracts":["42069100200","42069100300","42069100400","42069100600","42069100800","42069100900","42069101200","42069101300","42069101400","42069101600","42069101800","42069101900","42069102000","42069102100","42069102300","42069102500","42069102900","42069103000","42069110700","42069110800","42069110900"]},"42071":{"name":"Lancaster County","tracts":["42071000400","42071000700","42071000800","42071000900","42071001000","42071001100","42071001200","42071001400","42071011200","42071011400","42071013602","42071014700"]},"42073":{"name":"Lawrence County","tracts":["42073000100","42073000200","42073000300","42073000400","42073000600","42073000700","42073000800","42073000900","42073010700","42073011800"]},"42075":{"name":"Lebanon County","tracts":["42075000100","42075000300","42075000401","42075000500","42075002900","42075003600"]},"42077":{"name":"Lehigh County","tracts":["42077000101","42077000102","42077000400","42077000500","42077000600","42077000700","42077000800","42077000900","42077001000","42077001200","42077001401","42077001501","42077001502","42077001600","42077001700","42077001800","42077001900","42077002000","42077002100","42077005100","42077005702","42077005703","42077005902","42077009400","42077009601","42077009602","42077009700"]},"42079":{"name":"Luzerne County","tracts":["42079200100","42079200200","42079200500","42079200800","42079200900","42079201000","42079201100","42079201200","42079201300","42079201400","42079201500","42079210500","42079210600","42079210700","42079212000","42079212300","42079212700","42079212900","42079213200","42079213600","42079213700","42079213800","42079214100","42079214400","42079215000","42079215100","42079216700","42079217001","42079217002","42079217100","42079217200","42079217300","42079217400","42079217500","42079217600","42079217700","42079217800","42079217900","42079218000"]},"42081":{"name":"Lycoming County","tracts":["42081000400","42081000600","42081000800","42081000900","42081001000"]},"42083":{"name":"McKean County","tracts":["42083420200","42083420300","42083420900","42083421100"]},"42085":{"name":"Mercer County","tracts":["42085030100","42085030300","42085030400","42085030500","42085030900","42085032000","42085032100","42085032402","42085032503","42085033200","42085033300","42085033400"]},"42087":{"name":"Mifflin County","tracts":["42087960100","42087960700","42087960800","42087960900","42087961200"]},"42089":{"name":"Monroe County","tracts":["42089300308","42089300321","42089300322","42089300405","42089300406","42089300700"]},"42091":{"name":"Montgomery County","tracts":["42091200902","42091201606","42091202401","42091203601","42091203803","42091203804","42091203901","42091203902","42091206202","42091208704","42091208801","42091208802","42091208901","42091208903","42091208904","42091209000"]},"42095":{"name":"Northampton County","tracts":["42095010100","42095010500","42095010900","42095011000","42095011100","42095011200","42095011300","42095014200","42095014300","42095014600","42095016600","42095016802"]},"42097":{"name":"Northumberland County","tracts":["42097080302","42097081100","42097081200","42097081300","42097081400","42097081500","42097081600","42097081700","42097082000","42097082200","42097082400"]},"42099":{"name":"Perry County","tracts":["42099030301"]},"42101":{"name":"Philadelphia County","tracts":["42101000200","42101000901","42101002000","42101002500","42101002701","42101002801","42101002802","42101003001","42101003300","42101003600","42101003701","42101003702","42101004001","42101004101","42101004103","42101005400","42101005600","42101006000","42101006100","42101006200","42101006300","42101006400","42101006500","42101006600","42101006700","42101007000","42101007101","42101007102","42101007200","42101007300","42101007400","42101008101","42101008102","42101008200","42101008301","42101008302","42101008400","42101008500","42101008601","42101008702","42101008802","42101009100","42101009200","42101009300","42101009400","42101009500","42101009600","42101010000","42101010100","42101010200","42101010300","42101010400","42101010500","42101010600","42101010700","42101010800","42101010900","42101011000","42101011100","42101011200","42101011300","42101011700","42101011800","42101012201","42101012203","42101013100","42101013200","42101013702","42101013900","42101014000","42101014100","42101014500","42101014600","42101014700","42101014800","42101014900","42101015101","42101015102","42101015200","42101015300","42101015600","42101016200","42101016300","42101016400","42101016500","42101016600","42101016701","42101016702","42101016800","42101016901","42101016902","42101017000","42101017100","42101017201","42101017202","42101017300","42101017400","42101017500","42101017601","42101017602","42101017701","42101017702","42101017800","42101017900","42101018801","42101018802","42101019000","42101019100","42101019200","42101019501","42101019502","42101019700","42101019800","42101019900","42101020000","42101020101","42101020102","42101020200","42101020300","42101020400","42101020500","42101021800","42101024000","42101024100","42101024200","42101024500","42101024600","42101024700","42101024800","42101024900","42101025200","42101025300","42101025900","42101026100","42101026500","42101026700","42101026800","42101027100","42101027200","42101027300","42101027401","42101027500","42101027600","42101027700","42101027800","42101027901","42101027902","42101028000","42101028100","42101028200","42101028300","42101028400","42101028500","42101028600","42101028700","42101028800","42101028901","42101028902","42101029000","42101029100","42101029300","42101029400","42101029800","42101029900","42101030000","42101030100","42101030200","42101030501","42101030502","42101030600","42101030700","42101030800","42101030900","42101031000","42101031101","42101031200","42101031300","42101031401","42101031402","42101031501","42101031502","42101031600","42101031700","42101031800","42101031900","42101032000","42101032100","42101032300","42101032500","42101032900","42101033000","42101033101","42101033102","42101033200","42101033400","42101033500","42101033600","42101033701","42101033800","42101034100","42101034200","42101034501","42101034502","42101034801","42101034900","42101035500","42101035701","42101037700","42101037800","42101038000","42101038100","42101038301","42101038900","42101039001","42101039002","42101039100","42101980200","42101989100"]},"42103":{"name":"Pike County","tracts":["42103950202","42103950303","42103950804"]},"42105":{"name":"Potter County","tracts":["42105950401"]},"42107":{"name":"Schuylkill County","tracts":["42107000200","42107000500","42107000601","42107000700","42107000800","42107001500","42107001800","42107001901","42107001902","42107002000","42107002100","42107002600","42107002800"]},"42109":{"name":"Snyder County","tracts":["42109070500"]},"42111":{"name":"Somerset County","tracts":["42111020300","42111020500","42111020602","42111021100","42111021500","42111021600"]},"42115":{"name":"Susquehanna County","tracts":["42115032300","42115032902"]},"42117":{"name":"Tioga County","tracts":["42117950300","42117950900"]},"42119":{"name":"Union County","tracts":["42119090700"]},"42121":{"name":"Venango County","tracts":["42121200300","42121200700","42121200800"]},"42123":{"name":"Warren County","tracts":["42123970500","42123970600","42123970900","42123971200","42123971400"]},"42125":{"name":"Washington County","tracts":["42125704100","42125751100","42125754200","42125754300","42125754400","42125754600","42125764000","42125772700","42125773200","42125775200","42125775300","42125782700","42125783200","42125783300","42125792100","42125792200","42125795700"]},"42127":{"name":"Wayne County","tracts":["42127960700","42127961002"]},"42129":{"name":"Westmoreland County","tracts":["42129800100","42129800200","42129800300","42129800600","42129800700","42129800900","42129801400","42129801500","42129801600","42129802200","42129802800","42129803200","42129804000","42129804100","42129804300","42129804705","42129804801","42129805200","42129805400","42129805600","42129805800","42129806000","42129806400","42129806700","42129806800","42129807600","42129807901","42129807902"]},"42133":{"name":"York County","tracts":["42133000200","42133000300","42133000400","42133000500","42133000600","42133000700","42133000900","42133001000","42133001100","42133001200","42133001500","42133001600","42133021901","42133022100","42133022921","42133023601"]}};
+
+const TRACT_INFO = {"42001031501":"Rural","42003010302":"Non-rural","42003030500":"Non-rural","42003040200":"Non-rural","42003040500":"Non-rural","42003040600":"Non-rural","42003040900":"Non-rural","42003050100":"Non-rural","42003050600":"Non-rural","42003050900":"Non-rural","42003051000":"Non-rural","42003051100":"Non-rural","42003070900":"Non-rural","42003101900":"Non-rural","42003120300":"Non-rural","42003120900":"Non-rural","42003130200":"Non-rural","42003130600":"Non-rural","42003130700":"Non-rural","42003130800":"Non-rural","42003160900":"Non-rural","42003161000":"Non-rural","42003180300":"Non-rural","42003180700":"Non-rural","42003191700":"Non-rural","42003202200":"Non-rural","42003250900":"Non-rural","42003260200":"Non-rural","42003261300":"Non-rural","42003261400":"Non-rural","42003261500":"Non-rural","42003262000":"Non-rural","42003270300":"Non-rural","42003271600":"Non-rural","42003281400":"Non-rural","42003281500":"Non-rural","42003290200":"Non-rural","42003300100":"Non-rural","42003402000":"Non-rural","42003428100":"Non-rural","42003432400":"Non-rural","42003462100":"Non-rural","42003462600":"Non-rural","42003463900":"Non-rural","42003464400":"Non-rural","42003478100":"Non-rural","42003481000":"Non-rural","42003483800":"Non-rural","42003484500":"Non-rural","42003485000":"Non-rural","42003486700":"Non-rural","42003486900":"Non-rural","42003488200":"Non-rural","42003492700":"Non-rural","42003492800":"Non-rural","42003492900":"Non-rural","42003499300":"Non-rural","42003499400":"Non-rural","42003500300":"Non-rural","42003501000":"Non-rural","42003504100":"Non-rural","42003508000":"Non-rural","42003509400":"Non-rural","42003510000":"Non-rural","42003512000":"Non-rural","42003513000":"Non-rural","42003513800":"Non-rural","42003514000":"Non-rural","42003515300":"Non-rural","42003517000":"Non-rural","42003522000":"Non-rural","42003523100":"Non-rural","42003523200":"Non-rural","42003550900":"Non-rural","42003551200":"Non-rural","42003551300":"Non-rural","42003551900":"Non-rural","42003552000":"Non-rural","42003552100":"Non-rural","42003552300":"Non-rural","42003552400":"Non-rural","42003560400":"Non-rural","42003561400":"Non-rural","42003561500":"Non-rural","42003561900":"Non-rural","42003562000":"Non-rural","42003562300":"Non-rural","42003562400":"Non-rural","42003562901":"Non-rural","42003564500":"Non-rural","42003564700":"Non-rural","42003564800":"Non-rural","42003565100":"Non-rural","42003565300":"Non-rural","42003980400":"Non-rural","42003980600":"Non-rural","42003981800":"Non-rural","42003982200":"Non-rural","42005950100":"Rural","42005950200":"Rural","42005951100":"Rural","42005951400":"Rural","42005951500":"Rural","42005951800":"Rural","42005951900":"Non-rural","42007601100":"Non-rural","42007601200":"Non-rural","42007601300":"Non-rural","42007602100":"Non-rural","42007602800":"Rural","42007603500":"Non-rural","42007604000":"Non-rural","42007604200":"Non-rural","42007604500":"Non-rural","42007604600":"Non-rural","42007604800":"Non-rural","42007605200":"Non-rural","42007605400":"Non-rural","42007605700":"Non-rural","42009960100":"Rural","42009960500":"Rural","42011000100":"Non-rural","42011000200":"Non-rural","42011000300":"Non-rural","42011000700":"Non-rural","42011000800":"Non-rural","42011000900":"Non-rural","42011001000":"Non-rural","42011001100":"Non-rural","42011001200":"Non-rural","42011001300":"Non-rural","42011001400":"Non-rural","42011001500":"Non-rural","42011001600":"Non-rural","42011001700":"Non-rural","42011001800":"Non-rural","42011001900":"Non-rural","42011002001":"Non-rural","42011002002":"Non-rural","42011002100":"Non-rural","42011002200":"Non-rural","42011002300":"Non-rural","42011002500":"Non-rural","42011002600":"Non-rural","42011014000":"Rural","42011014101":"Rural","42013100300":"Rural","42013100500":"Rural","42013100700":"Rural","42013101600":"Rural","42013101700":"Rural","42013101800":"Rural","42013101900":"Rural","42015951000":"Rural","42017100103":"Non-rural","42017100104":"Non-rural","42017100208":"Non-rural","42017100303":"Non-rural","42017100306":"Non-rural","42017100307":"Non-rural","42017100811":"Non-rural","42017101605":"Non-rural","42017105702":"Non-rural","42019902200":"Rural","42019902300":"Rural","42019902400":"Rural","42019902500":"Rural","42019902700":"Rural","42019910400":"Rural","42019980100":"Rural","42021000100":"Rural","42021000200":"Rural","42021000300":"Rural","42021000500":"Rural","42021000600":"Rural","42021000700":"Rural","42021001200":"Rural","42021010200":"Rural","42021011900":"Rural","42021013000":"Rural","42021013400":"Rural","42021013500":"Rural","42021013600":"Rural","42023960100":"Rural","42025020107":"Rural","42025020301":"Rural","42025020302":"Rural","42025020400":"Rural","42027010901":"Rural","42027011301":"Rural","42027011503":"Rural","42027011504":"Rural","42027012100":"Rural","42027012500":"Rural","42027012600":"Rural","42029301401":"Non-rural","42029302600":"Non-rural","42029303402":"Non-rural","42029305400":"Non-rural","42029305500":"Non-rural","42029305700":"Non-rural","42029306503":"Non-rural","42029308000":"Rural","42031160103":"Rural","42031160104":"Rural","42031160600":"Rural","42033330100":"Rural","42033330900":"Rural","42033331000":"Rural","42033331100":"Rural","42033331200":"Rural","42033331600":"Rural","42033331900":"Rural","42035030100":"Rural","42035030600":"Rural","42037050600":"Rural","42037050700":"Rural","42037051101":"Rural","42037051102":"Rural","42037051200":"Rural","42039110100":"Rural","42039110300":"Rural","42039111100":"Rural","42039111200":"Rural","42039111500":"Rural","42039111600":"Rural","42041011002":"Non-rural","42041012000":"Non-rural","42041012100":"Non-rural","42041012200":"Non-rural","42041012300":"Non-rural","42041012900":"Rural","42041013104":"Rural","42043020100":"Non-rural","42043020300":"Non-rural","42043020500":"Non-rural","42043020800":"Non-rural","42043020900":"Non-rural","42043021100":"Non-rural","42043021200":"Non-rural","42043021300":"Non-rural","42043021400":"Non-rural","42043021500":"Non-rural","42043021600":"Non-rural","42043023300":"Non-rural","42043023500":"Non-rural","42043023700":"Non-rural","42043023800":"Non-rural","42043024101":"Non-rural","42043024102":"Non-rural","42043025500":"Non-rural","42045400301":"Non-rural","42045400302":"Non-rural","42045400401":"Non-rural","42045400402":"Non-rural","42045400500":"Non-rural","42045400700":"Non-rural","42045401104":"Non-rural","42045401303":"Non-rural","42045401503":"Non-rural","42045402100":"Non-rural","42045402200":"Non-rural","42045402400":"Non-rural","42045402500":"Non-rural","42045402600":"Non-rural","42045402700":"Non-rural","42045402800":"Non-rural","42045402900":"Non-rural","42045403101":"Non-rural","42045403103":"Non-rural","42045403104":"Non-rural","42045403401":"Non-rural","42045403402":"Non-rural","42045403701":"Non-rural","42045403702":"Non-rural","42045404003":"Non-rural","42045404300":"Non-rural","42045404400":"Non-rural","42045404500":"Non-rural","42045404700":"Non-rural","42045404800":"Non-rural","42045404900":"Non-rural","42045405000":"Non-rural","42045405100":"Non-rural","42045405200":"Non-rural","42045405300":"Non-rural","42045405400":"Non-rural","42045406300":"Non-rural","42045406401":"Non-rural","42045406402":"Non-rural","42045406500":"Non-rural","42045406600":"Non-rural","42045410500":"Non-rural","42045410700":"Non-rural","42047950400":"Rural","42049000100":"Non-rural","42049000300":"Non-rural","42049000400":"Non-rural","42049000500":"Non-rural","42049000600":"Non-rural","42049000700":"Non-rural","42049000800":"Non-rural","42049000902":"Non-rural","42049001000":"Non-rural","42049001100":"Non-rural","42049001200":"Non-rural","42049001300":"Non-rural","42049001400":"Non-rural","42049001500":"Non-rural","42049001600":"Non-rural","42049001700":"Non-rural","42049001800":"Non-rural","42049001900":"Non-rural","42049002000":"Non-rural","42049002300":"Non-rural","42049002400":"Non-rural","42049002500":"Non-rural","42049011300":"Non-rural","42049011900":"Rural","42049012002":"Rural","42049012202":"Rural","42051260100":"Rural","42051260600":"Rural","42051260700":"Rural","42051261200":"Rural","42051261300":"Rural","42051261401":"Rural","42051261700":"Rural","42051261800":"Rural","42051261900":"Rural","42051262300":"Rural","42051262500":"Rural","42051262600":"Rural","42051262701":"Rural","42051263000":"Rural","42051263100":"Rural","42053530100":"Rural","42053530200":"Rural","42055010702":"Rural","42055011000":"Rural","42055011100":"Rural","42055011200":"Rural","42059970102":"Rural","42061950900":"Rural","42061951300":"Rural","42063960100":"Rural","42063960200":"Rural","42063960400":"Rural","42063960700":"Rural","42063961102":"Rural","42063961103":"Rural","42063961104":"Rural","42063961300":"Rural","42063962000":"Rural","42063962100":"Rural","42065950100":"Rural","42065951000":"Rural","42065951200":"Rural","42065951300":"Rural","42067070102":"Rural","42067070201":"Rural","42069100200":"Non-rural","42069100300":"Non-rural","42069100400":"Non-rural","42069100600":"Non-rural","42069100800":"Non-rural","42069100900":"Non-rural","42069101200":"Non-rural","42069101300":"Non-rural","42069101400":"Non-rural","42069101600":"Non-rural","42069101800":"Non-rural","42069101900":"Non-rural","42069102000":"Non-rural","42069102100":"Non-rural","42069102300":"Non-rural","42069102500":"Non-rural","42069102900":"Non-rural","42069103000":"Non-rural","42069110700":"Non-rural","42069110800":"Non-rural","42069110900":"Non-rural","42071000400":"Non-rural","42071000700":"Non-rural","42071000800":"Non-rural","42071000900":"Non-rural","42071001000":"Non-rural","42071001100":"Non-rural","42071001200":"Non-rural","42071001400":"Non-rural","42071011200":"Non-rural","42071011400":"Non-rural","42071013602":"Non-rural","42071014700":"Non-rural","42073000100":"Rural","42073000200":"Rural","42073000300":"Rural","42073000400":"Rural","42073000600":"Rural","42073000700":"Rural","42073000800":"Rural","42073000900":"Rural","42073010700":"Rural","42073011800":"Rural","42075000100":"Rural","42075000300":"Rural","42075000401":"Rural","42075000500":"Rural","42075002900":"Rural","42075003600":"Rural","42077000101":"Non-rural","42077000102":"Non-rural","42077000400":"Non-rural","42077000500":"Non-rural","42077000600":"Non-rural","42077000700":"Non-rural","42077000800":"Non-rural","42077000900":"Non-rural","42077001000":"Non-rural","42077001200":"Non-rural","42077001401":"Non-rural","42077001501":"Non-rural","42077001502":"Non-rural","42077001600":"Non-rural","42077001700":"Non-rural","42077001800":"Non-rural","42077001900":"Non-rural","42077002000":"Non-rural","42077002100":"Non-rural","42077005100":"Rural","42077005702":"Non-rural","42077005703":"Non-rural","42077005902":"Non-rural","42077009400":"Non-rural","42077009601":"Non-rural","42077009602":"Non-rural","42077009700":"Non-rural","42079200100":"Non-rural","42079200200":"Non-rural","42079200500":"Non-rural","42079200800":"Non-rural","42079200900":"Non-rural","42079201000":"Non-rural","42079201100":"Non-rural","42079201200":"Non-rural","42079201300":"Non-rural","42079201400":"Non-rural","42079201500":"Non-rural","42079210500":"Non-rural","42079210600":"Non-rural","42079210700":"Non-rural","42079212000":"Non-rural","42079212300":"Non-rural","42079212700":"Non-rural","42079212900":"Non-rural","42079213200":"Non-rural","42079213600":"Non-rural","42079213700":"Non-rural","42079213800":"Non-rural","42079214100":"Rural","42079214400":"Rural","42079215000":"Non-rural","42079215100":"Non-rural","42079216700":"Rural","42079217001":"Rural","42079217002":"Rural","42079217100":"Rural","42079217200":"Rural","42079217300":"Rural","42079217400":"Rural","42079217500":"Rural","42079217600":"Rural","42079217700":"Rural","42079217800":"Rural","42079217900":"Rural","42079218000":"Non-rural","42081000400":"Rural","42081000600":"Rural","42081000800":"Rural","42081000900":"Rural","42081001000":"Rural","42083420200":"Rural","42083420300":"Rural","42083420900":"Rural","42083421100":"Rural","42085030100":"Rural","42085030300":"Rural","42085030400":"Rural","42085030500":"Rural","42085030900":"Rural","42085032000":"Rural","42085032100":"Rural","42085032402":"Rural","42085032503":"Rural","42085033200":"Rural","42085033300":"Rural","42085033400":"Rural","42087960100":"Rural","42087960700":"Rural","42087960800":"Rural","42087960900":"Rural","42087961200":"Rural","42089300308":"Rural","42089300321":"Rural","42089300322":"Rural","42089300405":"Rural","42089300406":"Rural","42089300700":"Rural","42091200902":"Non-rural","42091201606":"Non-rural","42091202401":"Non-rural","42091203601":"Non-rural","42091203803":"Non-rural","42091203804":"Non-rural","42091203901":"Non-rural","42091203902":"Non-rural","42091206202":"Non-rural","42091208704":"Non-rural","42091208801":"Non-rural","42091208802":"Non-rural","42091208901":"Non-rural","42091208903":"Non-rural","42091208904":"Non-rural","42091209000":"Non-rural","42095010100":"Non-rural","42095010500":"Non-rural","42095010900":"Non-rural","42095011000":"Non-rural","42095011100":"Non-rural","42095011200":"Non-rural","42095011300":"Non-rural","42095014200":"Non-rural","42095014300":"Non-rural","42095014600":"Non-rural","42095016600":"Rural","42095016802":"Non-rural","42097080302":"Rural","42097081100":"Rural","42097081200":"Rural","42097081300":"Rural","42097081400":"Rural","42097081500":"Rural","42097081600":"Rural","42097081700":"Rural","42097082000":"Rural","42097082200":"Rural","42097082400":"Rural","42099030301":"Non-rural","42101000200":"Non-rural","42101000901":"Non-rural","42101002000":"Non-rural","42101002500":"Non-rural","42101002701":"Non-rural","42101002801":"Non-rural","42101002802":"Non-rural","42101003001":"Non-rural","42101003300":"Non-rural","42101003600":"Non-rural","42101003701":"Non-rural","42101003702":"Non-rural","42101004001":"Non-rural","42101004101":"Non-rural","42101004103":"Non-rural","42101005400":"Non-rural","42101005600":"Non-rural","42101006000":"Non-rural","42101006100":"Non-rural","42101006200":"Non-rural","42101006300":"Non-rural","42101006400":"Non-rural","42101006500":"Non-rural","42101006600":"Non-rural","42101006700":"Non-rural","42101007000":"Non-rural","42101007101":"Non-rural","42101007102":"Non-rural","42101007200":"Non-rural","42101007300":"Non-rural","42101007400":"Non-rural","42101008101":"Non-rural","42101008102":"Non-rural","42101008200":"Non-rural","42101008301":"Non-rural","42101008302":"Non-rural","42101008400":"Non-rural","42101008500":"Non-rural","42101008601":"Non-rural","42101008702":"Non-rural","42101008802":"Non-rural","42101009100":"Non-rural","42101009200":"Non-rural","42101009300":"Non-rural","42101009400":"Non-rural","42101009500":"Non-rural","42101009600":"Non-rural","42101010000":"Non-rural","42101010100":"Non-rural","42101010200":"Non-rural","42101010300":"Non-rural","42101010400":"Non-rural","42101010500":"Non-rural","42101010600":"Non-rural","42101010700":"Non-rural","42101010800":"Non-rural","42101010900":"Non-rural","42101011000":"Non-rural","42101011100":"Non-rural","42101011200":"Non-rural","42101011300":"Non-rural","42101011700":"Non-rural","42101011800":"Non-rural","42101012201":"Non-rural","42101012203":"Non-rural","42101013100":"Non-rural","42101013200":"Non-rural","42101013702":"Non-rural","42101013900":"Non-rural","42101014000":"Non-rural","42101014100":"Non-rural","42101014500":"Non-rural","42101014600":"Non-rural","42101014700":"Non-rural","42101014800":"Non-rural","42101014900":"Non-rural","42101015101":"Non-rural","42101015102":"Non-rural","42101015200":"Non-rural","42101015300":"Non-rural","42101015600":"Non-rural","42101016200":"Non-rural","42101016300":"Non-rural","42101016400":"Non-rural","42101016500":"Non-rural","42101016600":"Non-rural","42101016701":"Non-rural","42101016702":"Non-rural","42101016800":"Non-rural","42101016901":"Non-rural","42101016902":"Non-rural","42101017000":"Non-rural","42101017100":"Non-rural","42101017201":"Non-rural","42101017202":"Non-rural","42101017300":"Non-rural","42101017400":"Non-rural","42101017500":"Non-rural","42101017601":"Non-rural","42101017602":"Non-rural","42101017701":"Non-rural","42101017702":"Non-rural","42101017800":"Non-rural","42101017900":"Non-rural","42101018801":"Non-rural","42101018802":"Non-rural","42101019000":"Non-rural","42101019100":"Non-rural","42101019200":"Non-rural","42101019501":"Non-rural","42101019502":"Non-rural","42101019700":"Non-rural","42101019800":"Non-rural","42101019900":"Non-rural","42101020000":"Non-rural","42101020101":"Non-rural","42101020102":"Non-rural","42101020200":"Non-rural","42101020300":"Non-rural","42101020400":"Non-rural","42101020500":"Non-rural","42101021800":"Non-rural","42101024000":"Non-rural","42101024100":"Non-rural","42101024200":"Non-rural","42101024500":"Non-rural","42101024600":"Non-rural","42101024700":"Non-rural","42101024800":"Non-rural","42101024900":"Non-rural","42101025200":"Non-rural","42101025300":"Non-rural","42101025900":"Non-rural","42101026100":"Non-rural","42101026500":"Non-rural","42101026700":"Non-rural","42101026800":"Non-rural","42101027100":"Non-rural","42101027200":"Non-rural","42101027300":"Non-rural","42101027401":"Non-rural","42101027500":"Non-rural","42101027600":"Non-rural","42101027700":"Non-rural","42101027800":"Non-rural","42101027901":"Non-rural","42101027902":"Non-rural","42101028000":"Non-rural","42101028100":"Non-rural","42101028200":"Non-rural","42101028300":"Non-rural","42101028400":"Non-rural","42101028500":"Non-rural","42101028600":"Non-rural","42101028700":"Non-rural","42101028800":"Non-rural","42101028901":"Non-rural","42101028902":"Non-rural","42101029000":"Non-rural","42101029100":"Non-rural","42101029300":"Non-rural","42101029400":"Non-rural","42101029800":"Non-rural","42101029900":"Non-rural","42101030000":"Non-rural","42101030100":"Non-rural","42101030200":"Non-rural","42101030501":"Non-rural","42101030502":"Non-rural","42101030600":"Non-rural","42101030700":"Non-rural","42101030800":"Non-rural","42101030900":"Non-rural","42101031000":"Non-rural","42101031101":"Non-rural","42101031200":"Non-rural","42101031300":"Non-rural","42101031401":"Non-rural","42101031402":"Non-rural","42101031501":"Non-rural","42101031502":"Non-rural","42101031600":"Non-rural","42101031700":"Non-rural","42101031800":"Non-rural","42101031900":"Non-rural","42101032000":"Non-rural","42101032100":"Non-rural","42101032300":"Non-rural","42101032500":"Non-rural","42101032900":"Non-rural","42101033000":"Non-rural","42101033101":"Non-rural","42101033102":"Non-rural","42101033200":"Non-rural","42101033400":"Non-rural","42101033500":"Non-rural","42101033600":"Non-rural","42101033701":"Non-rural","42101033800":"Non-rural","42101034100":"Non-rural","42101034200":"Non-rural","42101034501":"Non-rural","42101034502":"Non-rural","42101034801":"Non-rural","42101034900":"Non-rural","42101035500":"Non-rural","42101035701":"Non-rural","42101037700":"Non-rural","42101037800":"Non-rural","42101038000":"Non-rural","42101038100":"Non-rural","42101038301":"Non-rural","42101038900":"Non-rural","42101039001":"Non-rural","42101039002":"Non-rural","42101039100":"Non-rural","42101980200":"Non-rural","42101989100":"Non-rural","42103950202":"Rural","42103950303":"Rural","42103950804":"Rural","42105950401":"Rural","42107000200":"Rural","42107000500":"Rural","42107000601":"Rural","42107000700":"Rural","42107000800":"Rural","42107001500":"Rural","42107001800":"Rural","42107001901":"Rural","42107001902":"Rural","42107002000":"Rural","42107002100":"Rural","42107002600":"Rural","42107002800":"Rural","42109070500":"Rural","42111020300":"Rural","42111020500":"Rural","42111020602":"Rural","42111021100":"Rural","42111021500":"Rural","42111021600":"Rural","42115032300":"Rural","42115032902":"Rural","42117950300":"Rural","42117950900":"Rural","42119090700":"Rural","42121200300":"Rural","42121200700":"Rural","42121200800":"Rural","42123970500":"Rural","42123970600":"Rural","42123970900":"Rural","42123971200":"Rural","42123971400":"Rural","42125704100":"Non-rural","42125751100":"Non-rural","42125754200":"Non-rural","42125754300":"Non-rural","42125754400":"Non-rural","42125754600":"Non-rural","42125764000":"Rural","42125772700":"Rural","42125773200":"Rural","42125775200":"Rural","42125775300":"Rural","42125782700":"Rural","42125783200":"Rural","42125783300":"Rural","42125792100":"Rural","42125792200":"Rural","42125795700":"Rural","42127960700":"Rural","42127961002":"Rural","42129800100":"Non-rural","42129800200":"Non-rural","42129800300":"Non-rural","42129800600":"Non-rural","42129800700":"Non-rural","42129800900":"Non-rural","42129801400":"Rural","42129801500":"Rural","42129801600":"Rural","42129802200":"Non-rural","42129802800":"Non-rural","42129803200":"Non-rural","42129804000":"Non-rural","42129804100":"Non-rural","42129804300":"Non-rural","42129804705":"Non-rural","42129804801":"Non-rural","42129805200":"Rural","42129805400":"Rural","42129805600":"Rural","42129805800":"Rural","42129806000":"Rural","42129806400":"Rural","42129806700":"Rural","42129806800":"Rural","42129807600":"Non-rural","42129807901":"Non-rural","42129807902":"Non-rural","42133000200":"Rural","42133000300":"Rural","42133000400":"Rural","42133000500":"Rural","42133000600":"Rural","42133000700":"Rural","42133000900":"Rural","42133001000":"Rural","42133001100":"Rural","42133001200":"Rural","42133001500":"Rural","42133001600":"Rural","42133021901":"Rural","42133022100":"Rural","42133022921":"Rural","42133023601":"Rural"};
+
+// ─── MAP INIT ──────────────────────────────────────────
+const map = L.map('map', {
+  center: [40.9, -77.8],
+  zoom: 7,
+  zoomControl: false
+});
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+  maxZoom: 19,
+  subdomains: 'abcd'
+}).addTo(map);
+
+// ─── STATE ─────────────────────────────────────────────
+let allLayers = [];
+let currentFilter = 'all';
+let currentCounty = 'all';
+let loadedCount = 0;
+let addressMarker = null;
+
+// ─── COUNTY DROPDOWN ───────────────────────────────────
+const countySelect = document.getElementById('countySelect');
+const sortedCounties = Object.entries(TRACT_DATA).sort((a, b) => a[1].name.localeCompare(b[1].name));
+sortedCounties.forEach(([fips, info]) => {
+  const opt = document.createElement('option');
+  opt.value = fips;
+  opt.textContent = `${info.name} (${info.tracts.length})`;
+  countySelect.appendChild(opt);
+});
+
+// ─── STYLING ───────────────────────────────────────────
+function getStyle(tractId) {
+  const rural = TRACT_INFO[tractId];
+  return {
+    color: rural === 'Rural' ? '#38a169' : '#dd6b20',
+    weight: 1.5,
+    opacity: 0.85,
+    fillColor: rural === 'Rural' ? '#48bb78' : '#ed8936',
+    fillOpacity: 0.3
+  };
+}
+
+function getHighlightStyle(tractId) {
+  const rural = TRACT_INFO[tractId];
+  return {
+    color: rural === 'Rural' ? '#68d391' : '#fbd38d',
+    weight: 3,
+    opacity: 1,
+    fillOpacity: 0.5
+  };
+}
+
+// ─── POPUP ─────────────────────────────────────────────
+function makePopup(tractId) {
+  const countyFips = tractId.substring(0, 5);
+  const countyName = TRACT_DATA[countyFips]?.name || 'Unknown';
+  const rural = TRACT_INFO[tractId];
+  const badgeClass = rural === 'Rural' ? 'rural' : 'nonrural';
+  // Format tract number: SS CCC TTTTTT -> TTTT.TT
+  const tractNum = tractId.substring(5);
+  const formatted = tractNum.substring(0, 4) + '.' + tractNum.substring(4);
+
+  return `<div class="popup-content">
+    <h3>Census Tract ${formatted}</h3>
+    <div class="popup-row"><span class="popup-label">GEOID</span><span class="popup-value">${tractId}</span></div>
+    <div class="popup-row"><span class="popup-label">County</span><span class="popup-value">${countyName}</span></div>
+    <div class="popup-row"><span class="popup-label">Status</span><span class="popup-badge ${badgeClass}">${rural}</span></div>
+  </div>`;
+}
+
+// ─── FETCH TRACT GEOMETRIES ────────────────────────────
+const API_BASE = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS2023/MapServer/8/query';
+
+async function fetchCountyTracts(countyFips, tractIds) {
+  // Build WHERE clause for all tracts in this county
+  const whereClause = tractIds.map(t => `GEOID='${t}'`).join(' OR ');
+
+  const params = new URLSearchParams({
+    where: whereClause,
+    outFields: 'GEOID,BASENAME',
+    outSR: '4326',
+    f: 'geojson',
+    returnGeometry: 'true'
+  });
+
+  const resp = await fetch(`${API_BASE}?${params}`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return await resp.json();
+}
+
+async function loadAllTracts() {
+  const countyKeys = Object.keys(TRACT_DATA);
+  const total = 866;
+  let loaded = 0;
+
+  for (let i = 0; i < countyKeys.length; i++) {
+    const countyFips = countyKeys[i];
+    const info = TRACT_DATA[countyFips];
+
+    document.getElementById('loadingText').textContent = `Loading ${info.name}... (${i + 1}/${countyKeys.length})`;
+
+    try {
+      // Split into batches of 30 to avoid URL length limits
+      const batches = [];
+      for (let j = 0; j < info.tracts.length; j += 30) {
+        batches.push(info.tracts.slice(j, j + 30));
+      }
+
+      for (const batch of batches) {
+        const geojson = await fetchCountyTracts(countyFips, batch);
+
+        if (geojson.features) {
+          geojson.features.forEach(feature => {
+            const tractId = feature.properties.GEOID;
+            if (!TRACT_INFO[tractId]) return;
+
+            const layer = L.geoJSON(feature, {
+              style: () => getStyle(tractId),
+              onEachFeature: (feat, lyr) => {
+                lyr.bindPopup(makePopup(tractId), { maxWidth: 280 });
+                lyr.on('mouseover', () => lyr.setStyle(getHighlightStyle(tractId)));
+                lyr.on('mouseout', () => lyr.setStyle(getStyle(tractId)));
+              }
+            });
+
+            layer._tractId = tractId;
+            layer._countyFips = countyFips;
+            layer._rural = TRACT_INFO[tractId];
+            layer.addTo(map);
+            allLayers.push(layer);
+          });
+
+          loaded += geojson.features.length;
+          loadedCount = loaded;
+          document.getElementById('totalLoaded').textContent = loaded;
+          document.getElementById('totalVisible').textContent = loaded;
+        }
+      }
+    } catch (err) {
+      console.warn(`Failed to load ${info.name}:`, err);
+    }
+
+    const pct = Math.round(((i + 1) / countyKeys.length) * 100);
+    document.getElementById('loadingFill').style.width = pct + '%';
+  }
+
+  document.getElementById('loadingText').textContent = `All ${loaded} tracts loaded`;
+  setTimeout(() => {
+    document.getElementById('loadingSection').style.display = 'none';
+  }, 2000);
+}
+
+// ─── FILTERS ───────────────────────────────────────────
+function setFilter(type) {
+  currentFilter = type;
+  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('toggle' + type.charAt(0).toUpperCase() + type.slice(1)).classList.add('active');
+  applyFilters();
+}
+
+function filterByCounty() {
+  currentCounty = countySelect.value;
+  applyFilters();
+
+  // Zoom to county if specific one selected
+  if (currentCounty !== 'all') {
+    const bounds = L.latLngBounds([]);
+    allLayers.forEach(l => {
+      if (l._countyFips === currentCounty) {
+        bounds.extend(l.getBounds());
+      }
+    });
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40] });
+  }
+}
+
+function applyFilters() {
+  let visible = 0;
+  allLayers.forEach(layer => {
+    const matchType = currentFilter === 'all' ||
+      (currentFilter === 'rural' && layer._rural === 'Rural') ||
+      (currentFilter === 'nonrural' && layer._rural === 'Non-rural');
+
+    const matchCounty = currentCounty === 'all' || layer._countyFips === currentCounty;
+
+    if (matchType && matchCounty) {
+      if (!map.hasLayer(layer)) map.addLayer(layer);
+      visible++;
+    } else {
+      if (map.hasLayer(layer)) map.removeLayer(layer);
+    }
+  });
+  document.getElementById('totalVisible').textContent = visible;
+}
+
+// ─── ADDRESS LOOKUP ────────────────────────────────────
+async function lookupAddress() {
+  const addr = document.getElementById('addressInput').value.trim();
+  if (!addr) return;
+
+  const resultDiv = document.getElementById('lookupResult');
+  resultDiv.className = 'lookup-result';
+  resultDiv.style.display = 'none';
+
+  try {
+    // Geocode using Nominatim
+    const geoResp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr + ', Pennsylvania')}&limit=1`);
+    const geoData = await geoResp.json();
+
+    if (!geoData.length) {
+      resultDiv.className = 'lookup-result not-eligible';
+      document.getElementById('resultTitle').textContent = 'Address not found';
+      document.getElementById('resultDetail').textContent = 'Try a more specific address.';
+      return;
+    }
+
+    const lat = parseFloat(geoData[0].lat);
+    const lng = parseFloat(geoData[0].lon);
+
+    // Remove previous marker
+    if (addressMarker) map.removeLayer(addressMarker);
+
+    // Add marker
+    const markerIcon = L.divIcon({
+      className: 'address-marker-icon',
+      html: '<svg width="32" height="40" viewBox="0 0 32 40"><path d="M16 0C7.2 0 0 7.2 0 16c0 12 16 24 16 24s16-12 16-24C32 7.2 24.8 0 16 0z" fill="#e53e3e"/><circle cx="16" cy="16" r="6" fill="white"/></svg>',
+      iconSize: [32, 40],
+      iconAnchor: [16, 40],
+      popupAnchor: [0, -40]
+    });
+
+    addressMarker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
+    map.setView([lat, lng], 14);
+
+    // Query Census geocoder for tract
+    const censusResp = await fetch(`https://geocoding.geo.census.gov/geocoder/geographies/coordinates?x=${lng}&y=${lat}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`);
+    const censusData = await censusResp.json();
+
+    const geographies = censusData?.result?.geographies?.['Census Tracts'];
+    if (geographies && geographies.length > 0) {
+      const tractGeoid = geographies[0].GEOID;
+      const tractName = geographies[0].BASENAME;
+
+      if (TRACT_INFO[tractGeoid]) {
+        const rural = TRACT_INFO[tractGeoid];
+        const countyFips = tractGeoid.substring(0, 5);
+        const countyName = TRACT_DATA[countyFips]?.name || 'Unknown';
+
+        resultDiv.className = 'lookup-result eligible';
+        document.getElementById('resultTitle').textContent = '✓ ELIGIBLE TRACT';
+        document.getElementById('resultDetail').textContent = `Tract ${tractName} (${tractGeoid}) in ${countyName} — ${rural}`;
+
+        addressMarker.bindPopup(`<div class="popup-content"><h3>✓ Eligible Tract</h3>
+          <div class="popup-row"><span class="popup-label">Address</span><span class="popup-value" style="font-size:10px">${geoData[0].display_name.substring(0, 40)}...</span></div>
+          <div class="popup-row"><span class="popup-label">Tract</span><span class="popup-value">${tractGeoid}</span></div>
+          <div class="popup-row"><span class="popup-label">County</span><span class="popup-value">${countyName}</span></div>
+          <div class="popup-row"><span class="popup-label">Status</span><span class="popup-badge ${rural === 'Rural' ? 'rural' : 'nonrural'}">${rural}</span></div>
+        </div>`, { maxWidth: 280 }).openPopup();
+      } else {
+        resultDiv.className = 'lookup-result not-eligible';
+        document.getElementById('resultTitle').textContent = '✗ NOT ELIGIBLE';
+        document.getElementById('resultDetail').textContent = `Tract ${tractName} (${tractGeoid}) is not in the eligible list.`;
+
+        addressMarker.bindPopup(`<div class="popup-content"><h3>✗ Not Eligible</h3>
+          <div class="popup-row"><span class="popup-label">Tract</span><span class="popup-value">${tractGeoid}</span></div>
+        </div>`, { maxWidth: 280 }).openPopup();
+      }
+    } else {
+      resultDiv.className = 'lookup-result not-eligible';
+      document.getElementById('resultTitle').textContent = 'Could not determine tract';
+      document.getElementById('resultDetail').textContent = 'The Census geocoder could not identify a tract for this location.';
+    }
+
+  } catch (err) {
+    console.error(err);
+    resultDiv.className = 'lookup-result not-eligible';
+    document.getElementById('resultTitle').textContent = 'Lookup failed';
+    document.getElementById('resultDetail').textContent = 'Network error. Please try again.';
+  }
+}
+
+// ─── TRACT SEARCH ──────────────────────────────────────
+function searchTract() {
+  const tractId = document.getElementById('tractInput').value.trim();
+  if (!tractId) return;
+
+  const layer = allLayers.find(l => l._tractId === tractId);
+  if (layer) {
+    map.fitBounds(layer.getBounds(), { padding: [80, 80], maxZoom: 14 });
+    // Flash the tract
+    layer.eachLayer(l => {
+      l.setStyle({ fillOpacity: 0.8, weight: 4, color: '#fff' });
+      setTimeout(() => l.setStyle(getStyle(tractId)), 1500);
+    });
+    layer.eachLayer(l => l.openPopup());
+  } else if (TRACT_INFO[tractId]) {
+    alert('Tract is in the list but geometry has not loaded yet. Wait for loading to complete.');
+  } else {
+    alert('Tract ID not found in the eligible list.');
+  }
+}
+
+// ─── EXPORT FUNCTIONS ──────────────────────────────────
+function getVisibleLayers() {
+  return allLayers.filter(layer => map.hasLayer(layer));
+}
+
+function layerToCoordinateRings(layer) {
+  // Extract coordinate rings from a Leaflet GeoJSON layer
+  const rings = [];
+  layer.eachLayer(subLayer => {
+    if (subLayer.getLatLngs) {
+      const latLngs = subLayer.getLatLngs();
+      // Handle MultiPolygon (array of array of arrays) and Polygon (array of arrays)
+      function extractRings(arr) {
+        if (arr.length === 0) return;
+        if (arr[0] instanceof L.LatLng) {
+          rings.push(arr);
+        } else if (Array.isArray(arr[0])) {
+          arr.forEach(sub => extractRings(sub));
+        }
+      }
+      extractRings(latLngs);
+    }
+  });
+  return rings;
+}
+
+function exportKML() {
+  const visible = getVisibleLayers();
+  if (visible.length === 0) {
+    document.getElementById('exportStatus').textContent = 'No tracts loaded yet. Please wait.';
+    return;
+  }
+
+  document.getElementById('exportStatus').textContent = `Generating KML for ${visible.length} tracts...`;
+
+  // Use setTimeout to let the UI update
+  setTimeout(() => {
+    let kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>PA Eligible Census Tracts</name>
+  <description>Eligible census tracts in Pennsylvania (${visible.length} tracts)</description>
+  <Style id="rural">
+    <LineStyle><color>ff38a169</color><width>2</width></LineStyle>
+    <PolyStyle><color>5048bb78</color></PolyStyle>
+  </Style>
+  <Style id="nonrural">
+    <LineStyle><color>ff0066dd</color><width>2</width></LineStyle>
+    <PolyStyle><color>503693ed</color></PolyStyle>
+  </Style>
+`;
+
+    // Group by county for organized folders
+    const byCounty = {};
+    visible.forEach(layer => {
+      const fips = layer._countyFips;
+      if (!byCounty[fips]) byCounty[fips] = [];
+      byCounty[fips].push(layer);
+    });
+
+    Object.entries(byCounty).sort((a, b) => {
+      const nameA = TRACT_DATA[a[0]]?.name || '';
+      const nameB = TRACT_DATA[b[0]]?.name || '';
+      return nameA.localeCompare(nameB);
+    }).forEach(([countyFips, layers]) => {
+      const countyName = TRACT_DATA[countyFips]?.name || countyFips;
+      kml += `  <Folder>\n    <name>${countyName} (${layers.length} tracts)</name>\n`;
+
+      layers.forEach(layer => {
+        const tractId = layer._tractId;
+        const rural = layer._rural;
+        const tractNum = tractId.substring(5);
+        const formatted = tractNum.substring(0, 4) + '.' + tractNum.substring(4);
+        const styleId = rural === 'Rural' ? 'rural' : 'nonrural';
+
+        const rings = layerToCoordinateRings(layer);
+
+        kml += `    <Placemark>\n`;
+        kml += `      <name>Tract ${formatted}</name>\n`;
+        kml += `      <description><![CDATA[GEOID: ${tractId}<br/>County: ${countyName}<br/>Status: ${rural}]]></description>\n`;
+        kml += `      <styleUrl>#${styleId}</styleUrl>\n`;
+
+        if (rings.length === 1) {
+          kml += `      <Polygon>\n        <outerBoundaryIs>\n          <LinearRing>\n            <coordinates>`;
+          kml += rings[0].map(ll => `${ll.lng},${ll.lat},0`).join(' ');
+          kml += `</coordinates>\n          </LinearRing>\n        </outerBoundaryIs>\n      </Polygon>\n`;
+        } else if (rings.length > 1) {
+          kml += `      <MultiGeometry>\n`;
+          rings.forEach(ring => {
+            kml += `        <Polygon>\n          <outerBoundaryIs>\n            <LinearRing>\n              <coordinates>`;
+            kml += ring.map(ll => `${ll.lng},${ll.lat},0`).join(' ');
+            kml += `</coordinates>\n            </LinearRing>\n          </outerBoundaryIs>\n        </Polygon>\n`;
+          });
+          kml += `      </MultiGeometry>\n`;
+        }
+
+        kml += `    </Placemark>\n`;
+      });
+
+      kml += `  </Folder>\n`;
+    });
+
+    kml += `</Document>\n</kml>`;
+
+    // Download
+    const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'PA_Eligible_Census_Tracts.kml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    document.getElementById('exportStatus').textContent = `✓ Exported ${visible.length} tracts as KML`;
+  }, 50);
+}
+
+function exportGeoJSON() {
+  const visible = getVisibleLayers();
+  if (visible.length === 0) {
+    document.getElementById('exportStatus').textContent = 'No tracts loaded yet. Please wait.';
+    return;
+  }
+
+  document.getElementById('exportStatus').textContent = `Generating GeoJSON for ${visible.length} tracts...`;
+
+  setTimeout(() => {
+    const features = [];
+
+    visible.forEach(layer => {
+      layer.eachLayer(subLayer => {
+        if (subLayer.feature) {
+          const f = JSON.parse(JSON.stringify(subLayer.feature));
+          const tractId = layer._tractId;
+          const countyFips = layer._countyFips;
+          f.properties = {
+            GEOID: tractId,
+            county: TRACT_DATA[countyFips]?.name || '',
+            rural_status: layer._rural,
+            tract_number: tractId.substring(5, 9) + '.' + tractId.substring(9)
+          };
+          features.push(f);
+        }
+      });
+    });
+
+    const geojson = {
+      type: 'FeatureCollection',
+      name: 'PA_Eligible_Census_Tracts',
+      features: features
+    };
+
+    const blob = new Blob([JSON.stringify(geojson)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'PA_Eligible_Census_Tracts.geojson';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    document.getElementById('exportStatus').textContent = `✓ Exported ${visible.length} tracts as GeoJSON`;
+  }, 50);
+}
+
+// ─── COLLAPSE PANEL ────────────────────────────────────
+document.getElementById('collapseBtn').addEventListener('click', () => {
+  const panel = document.getElementById('panel');
+  const btn = document.getElementById('collapseBtn');
+  panel.classList.toggle('collapsed');
+  btn.innerHTML = panel.classList.contains('collapsed') ? '&#x25BC;' : '&#x25B2;';
+});
+
+// ─── START ─────────────────────────────────────────────
+loadAllTracts();
+</script>
+</body>
+</html>
